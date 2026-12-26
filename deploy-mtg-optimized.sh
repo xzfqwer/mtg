@@ -357,6 +357,7 @@ do_uninstall() {
   printf '   保留: mtg 系统用户、BBR 内核参数（/etc/sysctl.d/99-bbr.conf）、防火墙放行规则\n\n'
   printf '   确认卸载? (yes/no): '
   local yn=""; read -r yn < /dev/tty 2>/dev/null || read -r yn || true
+  yn="$(strip_ws "$yn")"
   [ "$yn" = "yes" ] || { echo "   已取消"; exit 0; }
   guard_rm_path "$INSTALL_DIR"; guard_rm_path "$CONF"; guard_rm_path "$TG_CLI"
   remove_service_files
@@ -447,6 +448,7 @@ if [ -x "$TG_CLI" ] && [ -f "$STATE" ] && [ "$DRY" = 0 ] && [ "$YES" = 0 ] \
   printf '   0) 退出\n\n'
   printf '   请选择 [0]: '
   sel=""; read -r sel < /dev/tty 2>/dev/null || read -r sel || true
+  sel="$(strip_ws "$sel")"
   case "${sel:-0}" in
     1) exec "$TG_CLI" ;;
     2) : ;;
@@ -638,6 +640,7 @@ printf '\n'
 if [ "$YES" = 0 ]; then
   printf '   开始部署? (Y/n): '
   _yn=""; read -r _yn < /dev/tty 2>/dev/null || read -r _yn || true
+  _yn="$(strip_ws "$_yn")"
   case "${_yn:-y}" in y|Y|yes|YES) : ;; *) echo "   已取消"; exit 0 ;; esac
 fi
 
@@ -1587,6 +1590,7 @@ restore_mtg() { # restore_mtg 备份文件
   if [ "${TG_YES:-0}" != 1 ]; then
     printf '   确认覆盖当前配置? (yes/no): '
     local yn=""; read -r yn < /dev/tty 2>/dev/null || read -r yn || true
+    yn="$(strip_ws "$yn")"
     [ "$yn" = "yes" ] || { rm -rf "$tmp"; echo "   已取消"; return 0; }
   fi
 
@@ -1810,6 +1814,7 @@ set_concurrency() {
 do_uninstall_panel() {
   printf '   确认卸载? (yes/no): '
   local yn=""; read -r yn < /dev/tty 2>/dev/null || read -r yn || true
+  yn="$(strip_ws "$yn")"
   [ "$yn" = "yes" ] || { echo "   已取消"; return 0; }
   case "$INIT" in
     systemd)
@@ -1853,20 +1858,22 @@ menu() {
     printf '   选择: '
     local c="" v="" op=""
     read -r c < /dev/tty 2>/dev/null || read -r c || true
+    c="$(strip_ws "$c")"
     case "$c" in
       1) links; pause ;;
       2) printf '   新端口 [%s]: ' "$PORT"; read -r v < /dev/tty 2>/dev/null || read -r v || true
-         [ -n "$(strip_ws "${v:-}")" ] && set_port "$v"
+         v="$(strip_ws "${v:-}")"; [ -n "$v" ] && set_port "$v"
          pause ;;
       3) printf '   新伪装域名 [%s]（改域名会换 secret、旧链接失效）: ' "$DOMAIN"
          read -r v < /dev/tty 2>/dev/null || read -r v || true
-         [ -n "$(strip_ws "${v:-}")" ] && set_domain "$v"
+         v="$(strip_ws "${v:-}")"; [ -n "$v" ] && set_domain "$v"
          pause ;;
       4) printf '   新并发数 [%s]: ' "$CONCURRENCY"; read -r v < /dev/tty 2>/dev/null || read -r v || true
-         [ -n "$(strip_ws "${v:-}")" ] && set_concurrency "$v"
+         v="$(strip_ws "${v:-}")"; [ -n "$v" ] && set_concurrency "$v"
          pause ;;
       5) restart_svc; pause ;;
       6) printf '   1) 启动  2) 停止 : '; read -r op < /dev/tty 2>/dev/null || read -r op || true
+         op="$(strip_ws "$op")"
          case "$op" in 1) start_svc;; 2) stop_svc;; esac
          pause ;;
       7) case "$INIT" in
@@ -1879,6 +1886,7 @@ menu() {
       10) doctor; pause ;;
       11) update_mtg; pause ;;
       12) printf '   1) 备份  2) 恢复 : '; read -r op < /dev/tty 2>/dev/null || read -r op || true
+          op="$(strip_ws "$op")"
           case "$op" in
             1) backup_mtg ;;
             2) printf '   备份文件路径: '; read -r v < /dev/tty 2>/dev/null || read -r v || true
