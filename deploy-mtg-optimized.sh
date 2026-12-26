@@ -88,7 +88,9 @@ BANNER='
    ╚═╝     ╚═╝   ╚═╝    ╚═════╝ '
 
 term_width() { # 终端列数：手机网页终端常只有 40 多列，排版需自适应
-  local w="${COLUMNS:-}"
+  local w=""
+  w="$(stty size </dev/tty 2>/dev/null | awk '{print $2}')"
+  case "$w" in ''|*[!0-9]*|0) w="${COLUMNS:-}" ;; esac
   case "$w" in ''|*[!0-9]*) w="$(tput cols 2>/dev/null || echo 80)" ;; esac
   case "$w" in ''|*[!0-9]*) w=80 ;; esac
   [ "$w" -lt 30 ] && w=30
@@ -558,7 +560,13 @@ ask DOMAIN "FakeTLS 伪装域名" "${DOMAIN:-${OLD_DOMAIN:-www.bing.com}}"
 DOMAIN="$(printf '%s' "$DOMAIN" | tr '[:upper:]' '[:lower:]')"
 valid_domain "$DOMAIN" || die "域名格式不正确: $DOMAIN"
 
-ask CONC "最大并发连接" "${CONC:-${OLD_CONC:-$(default_concurrency)}}"
+MEM_CONC="$(default_concurrency)"
+CONC_DEFAULT="${OLD_CONC:-$MEM_CONC}"
+if [ -z "$CONC" ] && [ -n "$OLD_CONC" ] && valid_conc "$OLD_CONC" && [ "$OLD_CONC" -gt "$MEM_CONC" ]; then
+  warn "旧并发 $OLD_CONC 超过本机内存建议值 $MEM_CONC（小内存易被 OOM 杀停），默认改为 $MEM_CONC"
+  CONC_DEFAULT="$MEM_CONC"
+fi
+ask CONC "最大并发连接" "${CONC:-$CONC_DEFAULT}"
 valid_conc "$CONC" || die "并发数必须是 1-65535 的整数"
 CONC="$((10#$CONC))"
 
@@ -686,6 +694,10 @@ VER="${REQ_VERSION:-$VERSION_PIN}"
 if [ "$WANT_LATEST" = 1 ]; then
   _latest="$(curl -fsSL --max-time 10 https://api.github.com/repos/9seconds/mtg/releases/latest 2>/dev/null \
             | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"v\?//; s/"$//' || true)"
+  if ! printf '%s' "${_latest:-}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    _latest="$(curl -sI --max-time 10 https://github.com/9seconds/mtg/releases/latest 2>/dev/null \
+              | grep -i '^location:' | head -1 | sed -E 's|.*/tag/v?([0-9]+\.[0-9]+\.[0-9]+).*|\1|' | tr -d '\r' || true)"
+  fi
   if printf '%s' "${_latest:-}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
     VER="$_latest"
   else
@@ -1200,7 +1212,9 @@ valid_domain() {
 }
 strip_ws() { printf '%s' "$1" | tr -d '\r\n\t '; }
 term_width() {
-  local w="${COLUMNS:-}"
+  local w=""
+  w="$(stty size </dev/tty 2>/dev/null | awk '{print $2}')"
+  case "$w" in ''|*[!0-9]*|0) w="${COLUMNS:-}" ;; esac
   case "$w" in ''|*[!0-9]*) w="$(tput cols 2>/dev/null || echo 80)" ;; esac
   case "$w" in ''|*[!0-9]*) w=80 ;; esac
   [ "$w" -lt 30 ] && w=30
@@ -1531,6 +1545,10 @@ update_mtg() { # update_mtg [X.Y.Z|--latest]，无参数查最新版
     echo "   正在查询 GitHub 最新版..."
     target="$(curl -fsSL --max-time 10 https://api.github.com/repos/9seconds/mtg/releases/latest 2>/dev/null \
       | grep -o '"tag_name": *"[^"]*"' | head -1 | sed 's/.*"v\?//; s/"$//' || true)"
+    if ! printf '%s' "$target" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+      target="$(curl -sI --max-time 10 https://github.com/9seconds/mtg/releases/latest 2>/dev/null \
+        | grep -i '^location:' | head -1 | sed -E 's|.*/tag/v?([0-9]+\.[0-9]+\.[0-9]+).*|\1|' | tr -d '\r' || true)"
+    fi
     if ! printf '%s' "$target" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
       echo "   查询最新版失败（GitHub API 不可达或限流），可指定版本: tg update 2.3.0"
       return 1
