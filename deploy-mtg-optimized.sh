@@ -87,19 +87,40 @@ BANNER='
    ██║ ╚═╝ ██║   ██║   ╚██████╔╝
    ╚═╝     ╚═╝   ╚═╝    ╚═════╝ '
 
+term_width() { # 终端列数：手机网页终端常只有 40 多列，排版需自适应
+  local w="${COLUMNS:-}"
+  case "$w" in ''|*[!0-9]*) w="$(tput cols 2>/dev/null || echo 80)" ;; esac
+  case "$w" in ''|*[!0-9]*) w=80 ;; esac
+  [ "$w" -lt 30 ] && w=30
+  printf '%s' "$w"
+}
+
+hr() {
+  local w n line=""
+  w="$(term_width)"; n=$((w - 6)); [ "$n" -gt 58 ] && n=58; [ "$n" -lt 10 ] && n=10
+  local i=0; while [ "$i" -lt "$n" ]; do line="${line}─"; i=$((i + 1)); done
+  printf '   %s%s%s\n' "$DIM" "$line" "$NC"
+}
+
 banner() {
   printf '%s%s%s\n' "$M" "$BANNER" "$NC"
   printf '   %sMTProto Proxy · FakeTLS 一键部署（优化版）%s\n' "$DIM" "$NC"
-  printf '   %s%s%s\n\n' "$DIM" "──────────────────────────────────────────────────────────" "$NC"
+  hr; printf '\n'
 }
-
-hr() { printf '   %s%s%s\n' "$DIM" "──────────────────────────────────────────────────────────" "$NC"; }
 
 step() { # step 序号 标题
   printf '\n %s[%s]%s %s%s%s\n' "$C" "$1" "$NC" "$BOLD" "$2" "$NC"
 }
 
-kv() { printf '   %s%-12s%s %s\n' "$DIM" "$1" "$NC" "$2"; }
+kv() { # 标签按显示宽度补齐（中文占 2 列，%-12s 按字符数算会对不齐）
+  local label="$1" chars bytes cont width pad=""
+  bytes="$(printf '%s' "$label" | wc -c)"
+  cont="$(printf '%s' "$label" | tr -cd '\200-\277' | wc -c)"
+  chars=$((bytes - cont))
+  width=$((chars + (bytes - chars) / 2))
+  while [ $((width + ${#pad})) -lt 14 ]; do pad="${pad} "; done
+  printf '   %s%s%s%s %s\n' "$DIM" "$label" "$NC" "$pad" "$2"
+}
 
 # ---------------------------------------------------------------- 校验
 is_uint() { case "$1" in ''|*[!0-9]*) return 1;; *) return 0;; esac; }
@@ -240,15 +261,23 @@ sysinfo() {
   cpu="$(grep -m1 -E 'model name|Processor' /proc/cpuinfo 2>/dev/null | sed 's/.*: //' | cut -c1-40 || true)"
   cores="$(nproc 2>/dev/null || echo '?')"
   mem="$(free -h 2>/dev/null | awk '/^Mem:/{print $3" / "$2}' || true)"
-  disk="$(df -h / 2>/dev/null | awk 'NR==2{print $3" / "$2" ("$5")"}' || true)"
+  disk="$(df -hP / 2>/dev/null | awk 'NR==2{print $3" / "$2" ("$5")"}' || true)"
+  [ -z "$disk" ] && disk="$(df -h / 2>/dev/null | awk 'NR==2{print $3" / "$2" ("$5")"}' || true)"
   virt="$(systemd-detect-virt 2>/dev/null || echo '-')"
   [ "$virt" = "none" ] && virt="物理机"
 
   printf '\n'
-  printf '   %s系统%s  %-28s %s内核%s  %s\n' "$DIM" "$NC" "$os" "$DIM" "$NC" "$kern"
-  printf '   %s架构%s  %-28s %s虚拟%s  %s\n' "$DIM" "$NC" "$(uname -m) / $ARCH" "$DIM" "$NC" "$virt"
-  printf '   %sCPU %s  %-28s %s内存%s  %s\n' "$DIM" "$NC" "${cpu:-未知} x${cores}" "$DIM" "$NC" "${mem:-?}"
-  printf '   %s磁盘%s  %-28s %s初始化%s %s\n' "$DIM" "$NC" "${disk:-?}" "$DIM" "$NC" "$INIT"
+  if [ "$(term_width)" -ge 76 ]; then
+    printf '   %s系统%s  %-28s %s内核%s  %s\n' "$DIM" "$NC" "$os" "$DIM" "$NC" "$kern"
+    printf '   %s架构%s  %-28s %s虚拟%s  %s\n' "$DIM" "$NC" "$(uname -m) / $ARCH" "$DIM" "$NC" "$virt"
+    printf '   %sCPU %s  %-28s %s内存%s  %s\n' "$DIM" "$NC" "${cpu:-未知} x${cores}" "$DIM" "$NC" "${mem:-?}"
+    printf '   %s磁盘%s  %-28s %s初始化%s %s\n' "$DIM" "$NC" "${disk:-?}" "$DIM" "$NC" "$INIT"
+  else
+    # 窄屏（手机终端）单列，避免双列被折行打乱
+    kv "系统" "$os"; kv "内核" "$kern"; kv "架构" "$(uname -m) / $ARCH"
+    kv "CPU" "${cpu:-未知} x${cores}"; kv "内存" "${mem:-?}"
+    kv "磁盘" "${disk:-?}"; kv "初始化" "$INIT"
+  fi
 }
 
 mem_total_mb() {
@@ -1166,6 +1195,19 @@ valid_domain() {
   printf '%s' "$d" | grep -qE '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
 }
 strip_ws() { printf '%s' "$1" | tr -d '\r\n\t '; }
+term_width() {
+  local w="${COLUMNS:-}"
+  case "$w" in ''|*[!0-9]*) w="$(tput cols 2>/dev/null || echo 80)" ;; esac
+  case "$w" in ''|*[!0-9]*) w=80 ;; esac
+  [ "$w" -lt 30 ] && w=30
+  printf '%s' "$w"
+}
+menu_hr() {
+  local w n line=""
+  w="$(term_width)"; n=$((w - 6)); [ "$n" -gt 36 ] && n=36; [ "$n" -lt 10 ] && n=10
+  local i=0; while [ "$i" -lt "$n" ]; do line="${line}─"; i=$((i + 1)); done
+  printf '   %s%s%s\n' "$D" "$line" "$N"
+}
 
 save_state() {
   local tmp="${STATE}.tmp.$$"
@@ -1316,6 +1358,19 @@ show_logs() { # show_logs 行数
 
 status_line() {
   local st=0; port_listening || st=$?
+  if [ "$(term_width)" -lt 58 ]; then
+    if is_running && [ "$st" != 1 ]; then
+      printf '   %s● 运行中%s  端口 %s  并发 %s\n' "$G" "$N" "$PORT" "$CONCURRENCY"
+      printf '   域名 %s\n' "$DOMAIN"
+    elif is_running; then
+      printf '   %s● 进程在但端口未监听%s  端口 %s\n' "$Y" "$N" "$PORT"
+      printf '   运行 tg diagnose 排查\n'
+    else
+      printf '   %s● 未运行%s  端口 %s  域名 %s\n' "$R" "$N" "$PORT" "$DOMAIN"
+      printf '   tg start 启动 / tg diagnose 排查\n'
+    fi
+    return 0
+  fi
   if is_running && [ "$st" != 1 ]; then
     printf '   %s● 运行中%s   端口 %s   域名 %s   并发 %s\n' "$G" "$N" "$PORT" "$DOMAIN" "$CONCURRENCY"
   elif is_running; then
@@ -1843,16 +1898,23 @@ menu() {
   while true; do
     clear 2>/dev/null || true
     printf '\n   %sMTG 管理面板%s\n' "$B" "$N"
-    printf '   %s────────────────────────────────────%s\n' "$D" "$N"
+    menu_hr
     status_line
-    printf '   %s────────────────────────────────────%s\n' "$D" "$N"
-    printf '   1) 代理链接 / 二维码      7) 查看日志\n'
-    printf '   2) 修改监听端口           8) 统计（连接/流量）\n'
-    printf '   3) 修改伪装域名           9) 诊断（自动停止排查）\n'
-    printf '   4) 修改并发数            10) 体检 doctor\n'
-    printf '   5) 重启服务              11) 更新 mtg\n'
-    printf '   6) 启动 / 停止           12) 备份 / 恢复\n'
-    printf '                            13) 卸载\n'
+    menu_hr
+    if [ "$(term_width)" -ge 58 ]; then
+      printf '   1) 代理链接 / 二维码      7) 查看日志\n'
+      printf '   2) 修改监听端口           8) 统计（连接/流量）\n'
+      printf '   3) 修改伪装域名           9) 诊断（自动停止排查）\n'
+      printf '   4) 修改并发数            10) 体检 doctor\n'
+      printf '   5) 重启服务              11) 更新 mtg\n'
+      printf '   6) 启动 / 停止           12) 备份 / 恢复\n'
+      printf '                            13) 卸载\n'
+    else
+      printf '   1) 代理链接 / 二维码\n   2) 修改监听端口\n   3) 修改伪装域名\n'
+      printf '   4) 修改并发数\n   5) 重启服务\n   6) 启动 / 停止\n'
+      printf '   7) 查看日志\n   8) 统计（连接/流量）\n   9) 诊断（自动停止排查）\n'
+      printf '   10) 体检 doctor\n   11) 更新 mtg\n   12) 备份 / 恢复\n   13) 卸载\n'
+    fi
     printf '   0) 退出\n'
     printf '   %s────────────────────────────────────%s\n' "$D" "$N"
     printf '   选择: '
