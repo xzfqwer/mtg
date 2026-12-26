@@ -475,17 +475,21 @@ if [ -x "$TG_CLI" ] && [ -f "$STATE" ] && [ "$DRY" = 0 ] && [ "$YES" = 0 ] \
   printf '   4) 诊断（自动停止排查）\n'
   printf '   5) 卸载\n'
   printf '   0) 退出\n\n'
-  printf '   请选择 [0]: '
-  sel=""; read -r sel < /dev/tty 2>/dev/null || read -r sel || true
-  sel="$(strip_ws "$sel")"
-  case "${sel:-0}" in
-    1) exec "$TG_CLI" ;;
-    2) : ;;
-    3) exec "$TG_CLI" link ;;
-    4) exec "$TG_CLI" diagnose ;;
-    5) do_uninstall ;;
-    *) exit 0 ;;
-  esac
+  while :; do
+    printf '   请选择 [0]: '
+    sel=""; read -r sel < /dev/tty 2>/dev/null || read -r sel || true
+    # 网页终端可能带 \r 或其它控制字符，只取第一个数字
+    sel="$(printf '%s' "$sel" | tr -cd '0-9' | cut -c1)"
+    case "${sel:-0}" in
+      1) exec "$TG_CLI" ;;
+      2) break ;;
+      3) exec "$TG_CLI" link ;;
+      4) exec "$TG_CLI" diagnose ;;
+      5) do_uninstall ;;
+      0) exit 0 ;;
+      *) warn "无效选择，请输入 0-5" ;;
+    esac
+  done
 fi
 
 # ---- 1. 依赖
